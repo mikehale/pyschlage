@@ -1648,14 +1648,16 @@ used to reconnect and read the bolt position.
 reply was `0` on every attempt against both Encode models. Logs are not
 implemented over Bluetooth.
 
-**Access codes over Bluetooth.** Adding a code was verified on a Sense BE479
-with firmware `004.031.000`. The lock accepted
+**Access codes over Bluetooth.** Adding a code and deleting one code were
+verified on a Sense BE479 with firmware `004.031.000`. The lock accepted
 `{1: 8, 2: 3, 16: {0: 4, 1: 0, 2: {0: <16-byte uuid>, 1: <name>, 2: <pin as int>, 5: 0}}}`
-and replied `{4: 0, 17: {...}}`, where `4: 0` is `COMMAND_DONE`. Reading the
+and replied `{4: 0, 17: {...}}`, where `4: 0` is `COMMAND_DONE`. The same
+lock then accepted the delete-one envelope
+`{1: 8, 2: 2, 16: {0: 4, 1: 1, 2: {2: <pin as int>}}}`. Reading the
 access-code length (trait 5, attribute 15, method 2) was already used on
-Encode models. Setting that length, deleting one code, and deleting all
-codes use the envelopes from the Android app. Those three calls are
-**unverified** on the Sense in this work.
+Encode models. Setting that length and deleting all codes use the envelopes
+from the Android app. Those two calls are **unverified** on the Sense in
+this work.
 
 **We read access codes over Bluetooth on one model. The rest of that trait
 is dangerous.** We read two real records from a BE499WB2, with all field ids
@@ -2319,10 +2321,10 @@ the same way must accept both.
 
 The app never sends a `GET` to attribute 5 without these first steps.
 
-**Verification status of the write calls.** Adding a code is verified on a
-Sense BE479 (firmware `004.031.000`). The other write calls below are from
-the Android app and from schlage-uweave. They are unverified on that Sense
-in this work.
+**Verification status of the write calls.** Adding a code and deleting one
+code are verified on a Sense BE479 (firmware `004.031.000`). Setting the
+access-code length and deleting all codes are from the Android app and from
+schlage-uweave. Those two calls are unverified on that Sense in this work.
 
 The PIN is a CBOR integer in key `2`. Leading zeros are not in that integer.
 The lock reconstructs the keypad digits from the access-code length. Thus, a

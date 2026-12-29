@@ -438,8 +438,9 @@ class Session:
         """Deletes the keypad access code that has this value.
 
         The lock identifies the code by its integer value, not by its UUID.
-        This call is **unverified** on a Sense BE479. The envelope matches
-        the Android app and schlage-uweave.
+        Deleting one code was verified on a Sense BE479 with firmware
+        ``004.031.000``. The lock accepted
+        ``{1: 8, 2: 2, 16: {0: 4, 1: 1, 2: {2: <pin>}}}``.
 
         The code must be 4 to 8 digits. This method does not require the
         current lock length, because a length change does not remove codes

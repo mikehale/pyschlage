@@ -393,7 +393,7 @@ class BleBackend:
     async def delete_access_code(self, code: str) -> None:
         """Deletes the keypad access code that has this value.
 
-        This call is unverified on a Sense BE479. See
+        Deleting one code was verified on a Sense BE479. See
         :meth:`pyschlage.ble.session.Session.delete_access_code`.
 
         :param code: The access code's digits, including leading zeros.
