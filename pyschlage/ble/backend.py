@@ -259,8 +259,9 @@ class BleBackend:
     """A :class:`pyschlage.aio.LockBackend` that connects to a lock over
     Bluetooth.
 
-    This class has only the operations that the lock itself can do. The cloud
-    service keeps access codes, logs, users and notifications. Use
+    This class has the operations that the lock itself can do over Bluetooth.
+    Access-code management is available here for a locally paired Sense.
+    Logs, users and notifications stay on the cloud service. Use
     :class:`pyschlage.aio.Schlage` for those.
     """
 
@@ -345,6 +346,78 @@ class BleBackend:
             uweave.TRAIT_LOCK_CONFIG, attribute, value, self._user_id
         )
         return replace(lock, **{setting.value: field_type(value)})
+
+    async def get_access_code_length(self) -> int:
+        """Reads the number of digits in the lock's access codes.
+
+        :rtype: int
+        :raise pyschlage.exceptions.BleSessionError: When the session is not open.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
+        """
+        return await self._session.get_access_code_length()
+
+    async def set_access_code_length(self, length: int) -> None:
+        """Sets the number of digits in the lock's access codes.
+
+        This write is unverified on a Sense BE479. See
+        :meth:`pyschlage.ble.session.Session.set_access_code_length`.
+
+        :param length: The number of digits, from 4 to 8.
+        :type length: int
+        :raise pyschlage.exceptions.InvalidCodeError: When the length is not
+            4 to 8.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not open.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
+        """
+        await self._session.set_access_code_length(length)
+
+    async def add_access_code(self, name: str, code: str) -> str:
+        """Adds a keypad access code to the lock.
+
+        See :meth:`pyschlage.ble.session.Session.add_access_code`.
+
+        :param name: The name of the code.
+        :type name: str
+        :param code: The access code's digits, including leading zeros.
+        :type code: str
+        :return: The UUID of the new code.
+        :rtype: str
+        :raise pyschlage.exceptions.InvalidCodeError: When the name or the
+            code is not valid, or when the code length does not match the
+            lock.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not open.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
+        """
+        return await self._session.add_access_code(name, code)
+
+    async def delete_access_code(self, code: str) -> None:
+        """Deletes the keypad access code that has this value.
+
+        This call is unverified on a Sense BE479. See
+        :meth:`pyschlage.ble.session.Session.delete_access_code`.
+
+        :param code: The access code's digits, including leading zeros.
+        :type code: str
+        :raise pyschlage.exceptions.InvalidCodeError: When the code is not
+            4 to 8 ASCII digits.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not open.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
+        """
+        await self._session.delete_access_code(code)
+
+    async def delete_all_access_codes(self, *, confirm: bool = False) -> None:
+        """Deletes every keypad access code on the lock.
+
+        This call is unverified as an intentional API. See
+        :meth:`pyschlage.ble.session.Session.delete_all_access_codes`.
+
+        :param confirm: Must be True.
+        :type confirm: bool
+        :raise ValueError: When ``confirm`` is not True.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not open.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
+        """
+        await self._session.delete_all_access_codes(confirm=confirm)
 
 
 ALLEGION_COMPANY_ID = 0x013B

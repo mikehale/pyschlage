@@ -1645,8 +1645,17 @@ was claimed and confirmed (APIs `24` and `25`). The saved tokens were then
 used to reconnect and read the bolt position.
 
 **Minting a fresh CAT** remains untested. The flag at byte 4 of the step 1
-reply was `0` on every attempt against both Encode models. Access codes and
-logs are not implemented over Bluetooth.
+reply was `0` on every attempt against both Encode models. Logs are not
+implemented over Bluetooth.
+
+**Access codes over Bluetooth.** Adding a code was verified on a Sense BE479
+with firmware `004.031.000`. The lock accepted
+`{1: 8, 2: 3, 16: {0: 4, 1: 0, 2: {0: <16-byte uuid>, 1: <name>, 2: <pin as int>, 5: 0}}}`
+and replied `{4: 0, 17: {...}}`, where `4: 0` is `COMMAND_DONE`. Reading the
+access-code length (trait 5, attribute 15, method 2) was already used on
+Encode models. Setting that length, deleting one code, and deleting all
+codes use the envelopes from the Android app. Those three calls are
+**unverified** on the Sense in this work.
 
 **We read access codes over Bluetooth on one model. The rest of that trait
 is dangerous.** We read two real records from a BE499WB2, with all field ids
@@ -2193,7 +2202,7 @@ minus 1:
 | 9 | 8 | alarm selection |
 | 11 | 10 | alarm sensitivity |
 | 13 | 12 | lock-and-leave enabled |
-| 15 | — | access code length |
+| 15 | 14 | access code length. The write uses method 2 and `{0: length}`, with no user id |
 | 21 | 20 | timezone (signed quarter-hours from UTC) |
 | 27 | 23 / 26 | operating mode (`23` usually, `26` to enable simultaneous mode, `27` on Sense Pro) |
 | — | 28 | max user codes query |
@@ -2309,6 +2318,28 @@ code length and for the "available" value. Code that reads all replies in
 the same way must accept both.
 
 The app never sends a `GET` to attribute 5 without these first steps.
+
+**Verification status of the write calls.** Adding a code is verified on a
+Sense BE479 (firmware `004.031.000`). The other write calls below are from
+the Android app and from schlage-uweave. They are unverified on that Sense
+in this work.
+
+The PIN is a CBOR integer in key `2`. Leading zeros are not in that integer.
+The lock reconstructs the keypad digits from the access-code length. Thus, a
+client must take the code as a string, including leading zeros, and send
+`int(code)`. A code of `0123` is sent as `123`. This encoding cannot keep a
+leading zero except through the lock's length. Sense Pro (Walton) packed-hex
+PINs are a different encoding and are not implemented here.
+
+To set the access-code length, the app writes trait 5, attribute 14:
+
+```
+{1: 8, 2: 2, 16: {0: 5, 1: 14, 2: {0: <length>}}}
+```
+
+This write uses method 2, not method 7, and it has no user id. schlage-uweave
+records the same format. A length of `0` on the read means that no length is
+set.
 
 The record map has the same keys in both directions
 (`AccessCodeCborCommandFactory.getAccessCodeCborMap` writes it, and
