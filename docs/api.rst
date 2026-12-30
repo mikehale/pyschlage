@@ -256,12 +256,14 @@ Bluetooth LE
    - We have not seen a lock ask for a new Cloud Access Token. We tested that
      path only to the point where a lock refused a token that it did not ask
      for.
-   - Adding a keypad access code, deleting one code, and setting the
-     access-code length were verified on a Sense BE479. Setting the length
-     deletes every keypad code on that lock, even when the length does not
-     change. The public delete-all method writes the current length again.
-     The trait 4 delete-all envelope was rejected on that lock. Logs are
-     not available over Bluetooth.
+   - This branch's access-code methods were run on a Sense BE479
+     (firmware ``004.031.000``). Length read, add, delete one, set length
+     for 4 and 6, leading-zero add and delete, and delete-all by rewriting
+     the current length all returned success. Setting the length wiped
+     every stored code. Untested on hardware: length 0, this branch's
+     length-mismatch refusal, keypad entry of a leading-zero code, lengths
+     5, 7 and 8, and any other model. The trait 4 delete-all envelope was
+     rejected on that lock. Logs are not available over Bluetooth.
    - A lock does not always accept a new connection immediately after an
      authorized session. If you connect again immediately, be ready to retry.
 

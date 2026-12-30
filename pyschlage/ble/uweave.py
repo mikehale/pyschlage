@@ -621,6 +621,9 @@ def add_access_code(
 
     The record matches the call that a Sense BE479 accepted:
     ``{1: 8, 2: 3, 16: {0: 4, 1: 0, 2: {0: <uuid>, 1: <name>, 2: <pin>, 5: 0}}}``.
+    This branch's add method stored both a code with no leading zero and a
+    code with a leading zero on that lock. Keypad entry of a leading-zero
+    code was not tested.
 
     :param name: The name of the code.
     :type name: str

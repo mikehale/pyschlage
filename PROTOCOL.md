@@ -1648,28 +1648,38 @@ used to reconnect and read the bolt position.
 reply was `0` on every attempt against both Encode models. Logs are not
 implemented over Bluetooth.
 
-**Access codes over Bluetooth.** Adding a code, deleting one code, and
-setting the access-code length were verified on a Sense BE479 with firmware
-`004.031.000`. The lock accepted
-`{1: 8, 2: 3, 16: {0: 4, 1: 0, 2: {0: <16-byte uuid>, 1: <name>, 2: <pin as int>, 5: 0}}}`
-and replied `{4: 0, 17: {...}}`, where `4: 0` is `COMMAND_DONE`. The same
-lock accepted the delete-one envelope
-`{1: 8, 2: 2, 16: {0: 4, 1: 1, 2: {2: <pin as int>}}}`. It also accepted
-the length write `{1: 8, 2: 2, 16: {0: 5, 1: 14, 2: {0: 4}}}` with
-`COMMAND_DONE`, and a later read returned `4`.
+**Access codes over Bluetooth.** The access-code methods on this branch
+were run on a Sense BE479 with firmware `004.031.000`. Each call below
+returned `COMMAND_DONE`.
+
+Verified on that lock, with this branch's library code:
+
+- `get_access_code_length()` returned `4`.
+- `add_access_code()` returned a UUID, and the code appeared in the lock's
+  stored list. A 4-digit code worked at length 4. A 6-digit code worked at
+  length 6.
+- `delete_access_code()` removed a stored code.
+- A code with a leading zero was stored by `add_access_code()` and removed
+  by `delete_access_code()`. Keypad entry of a leading-zero code was not
+  tested.
+- `set_access_code_length(6)` read back as `6` and wiped every stored code.
+  `set_access_code_length(4)` read back as `4` and wiped every stored code.
+- `delete_all_access_codes(confirm=True)` read length `4` and wrote length
+  `4`. The stored list was empty afterwards.
+
+Earlier envelope tests on the same lock also accepted the add and
+delete-one records, and rejected the app's trait 4 delete-all envelope
+`{1: 8, 2: 5, 16: {0: 4, 1: 2}}` with `{2: 5, 3: {4: 5}}` (error `5`,
+unsupported). That envelope may work on other models. That is unverified.
 
 **Setting the access-code length deletes every keypad code on that Sense.**
-This happened even when the length was written as the current value `4`.
-The result was reproduced twice. After the write, a code list that had
-entries before was empty: the read cursor was `0`, and a read of the first
-record returned error `2567`.
+This also happened in an earlier test that wrote length `4` when the length
+was already `4`. After that write, the read cursor was `0`, and a read of
+the first record returned error `2567`.
 
-The Android app's delete-all envelope `{1: 8, 2: 5, 16: {0: 4, 1: 2}}` was
-**rejected** on that Sense. The lock replied `{2: 5, 3: {4: 5}}`, error `5`
-(unsupported). That envelope may work on other models. That is unverified.
-`pyschlage.ble` clears codes on this path by reading the current length and
-writing the same length again. Reading the access-code length (trait 5,
-attribute 15, method 2) was already used on Encode models.
+Still untested on hardware: a lock that reports length `0`; this branch's
+length-mismatch refusal against a real lock; keypad entry of a leading-zero
+code; lengths `5`, `7` and `8`; any model other than this BE479.
 
 **We read access codes over Bluetooth on one model. The rest of that trait
 is dangerous.** We read two real records from a BE499WB2, with all field ids
@@ -2333,18 +2343,21 @@ the same way must accept both.
 
 The app never sends a `GET` to attribute 5 without these first steps.
 
-**Verification status of the write calls.** Adding a code, deleting one
-code, and setting the access-code length are verified on a Sense BE479
-(firmware `004.031.000`). Setting the length deletes every keypad code on
-that lock, even when the new length equals the current length. The trait 4
-delete-all envelope from the Android app was rejected on that lock with
-error `5`. Other models may accept that envelope. That is unverified.
+**Verification status of the write calls.** On a Sense BE479 (firmware
+`004.031.000`), this branch's library code verified length read, add,
+delete one, set length for `4` and `6`, leading-zero add and delete, and
+delete-all by rewriting the current length. Setting the length wiped every
+stored code. The trait 4 delete-all envelope from the Android app was
+rejected on that lock with error `5`. Other models may accept that
+envelope. That is unverified. Lengths `5`, `7` and `8`, a reported length
+of `0`, this branch's length-mismatch refusal on a real lock, and keypad
+entry of a leading-zero code remain untested.
 
 The PIN is a CBOR integer in key `2`. Leading zeros are not in that integer.
-The lock reconstructs the keypad digits from the access-code length. Thus, a
-client must take the code as a string, including leading zeros, and send
-`int(code)`. A code of `0123` is sent as `123`. This encoding cannot keep a
-leading zero except through the lock's length. Sense Pro (Walton) packed-hex
+A client must take the code as a string, including leading zeros, and send
+`int(code)`. A code of `0123` is sent as `123`. On the tested BE479, a
+leading-zero code was stored and later deleted through this branch's API.
+Keypad entry of that code was not tested. Sense Pro (Walton) packed-hex
 PINs are a different encoding and are not implemented here.
 
 To set the access-code length, the app writes trait 5, attribute 14:
@@ -2358,9 +2371,10 @@ records the same format. A length of `0` on the read means that no length is
 set.
 
 On a Sense BE479 with firmware `004.031.000`, this write deletes every
-keypad access code. Writing the current length again has the same effect.
-schlage-uweave reported that a BE459 kept existing codes after a length
-change. That BE459 result does not describe the Sense that we tested.
+keypad access code. Lengths `4` and `6` were verified with this branch's
+library code. Lengths `5`, `7` and `8` were not tested. schlage-uweave
+reported that a BE459 kept existing codes after a length change. That BE459
+result does not describe the Sense that we tested.
 
 The record map has the same keys in both directions
 (`AccessCodeCborCommandFactory.getAccessCodeCborMap` writes it, and

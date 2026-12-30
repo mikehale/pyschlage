@@ -350,6 +350,8 @@ class BleBackend:
     async def get_access_code_length(self) -> int:
         """Reads the number of digits in the lock's access codes.
 
+        See :meth:`pyschlage.ble.session.Session.get_access_code_length`.
+
         :rtype: int
         :raise pyschlage.exceptions.BleSessionError: When the session is not open.
         :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
@@ -394,8 +396,7 @@ class BleBackend:
     async def delete_access_code(self, code: str) -> None:
         """Deletes the keypad access code that has this value.
 
-        Deleting one code was verified on a Sense BE479. See
-        :meth:`pyschlage.ble.session.Session.delete_access_code`.
+        See :meth:`pyschlage.ble.session.Session.delete_access_code`.
 
         :param code: The access code's digits, including leading zeros.
         :type code: str
