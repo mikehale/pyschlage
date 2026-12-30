@@ -263,7 +263,9 @@ Bluetooth LE
      every stored code. Untested on hardware: length 0, this branch's
      length-mismatch refusal, keypad entry of a leading-zero code, lengths
      5, 7 and 8, and any other model. The trait 4 delete-all envelope was
-     rejected on that lock. Logs are not available over Bluetooth.
+     rejected on that lock with error 5. The envelope was sent once. The
+     meaning of error 5 is not documented. Logs are not available over
+     Bluetooth.
    - A lock does not always accept a new connection immediately after an
      authorized session. If you connect again immediately, be ready to retry.
 

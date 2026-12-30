@@ -1669,8 +1669,9 @@ Verified on that lock, with this branch's library code:
 
 Earlier envelope tests on the same lock also accepted the add and
 delete-one records, and rejected the app's trait 4 delete-all envelope
-`{1: 8, 2: 5, 16: {0: 4, 1: 2}}` with `{2: 5, 3: {4: 5}}` (error `5`,
-unsupported). That envelope may work on other models. That is unverified.
+`{1: 8, 2: 5, 16: {0: 4, 1: 2}}` with `{2: 5, 3: {4: 5}}` (error `5`).
+That envelope was sent once. The meaning of error `5` is not documented.
+That envelope may work on other models. That is unverified.
 
 **Setting the access-code length deletes every keypad code on that Sense.**
 This also happened in an earlier test that wrote length `4` when the length
@@ -2291,7 +2292,7 @@ that it sends, and the operation of each attribute:
 | 0 | 3 | record map | **add a code** |
 | 4 | 3 | record map | **overwrite a code** |
 | 1 | 2 | `{2: <code>}` | **delete that code** |
-| 2 | 5 | — | **delete all codes**. A Sense BE479 with firmware `004.031.000` rejected this with error `5` |
+| 2 | 5 | — | **delete all codes**. A Sense BE479 with firmware `004.031.000` rejected this with error `5`. The envelope was sent once. The meaning of error `5` is not documented |
 
 Four of the six attributes write. Only attributes 5 and 6 are safe. 6 is safe
 only because the select of a record does nothing else.
@@ -2348,7 +2349,8 @@ The app never sends a `GET` to attribute 5 without these first steps.
 delete one, set length for `4` and `6`, leading-zero add and delete, and
 delete-all by rewriting the current length. Setting the length wiped every
 stored code. The trait 4 delete-all envelope from the Android app was
-rejected on that lock with error `5`. Other models may accept that
+rejected on that lock with error `5`. The envelope was sent once. The
+meaning of error `5` is not documented. Other models may accept that
 envelope. That is unverified. Lengths `5`, `7` and `8`, a reported length
 of `0`, this branch's length-mismatch refusal on a real lock, and keypad
 entry of a leading-zero code remain untested.

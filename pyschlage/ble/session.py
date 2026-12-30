@@ -485,7 +485,8 @@ class Session:
 
         The Android app's trait 4 delete-all envelope
         ``{1: 8, 2: 5, 16: {0: 4, 1: 2}}`` is not used here. That lock
-        rejected it with error ``5`` (unsupported). The public API does not
+        rejected it with error ``5``. The envelope was sent once. The
+        meaning of error ``5`` is not documented. The public API does not
         send that envelope.
 
         :param confirm: Must be True. This is a guard against an accidental

@@ -159,9 +159,10 @@ TRAIT_ACCESS_CODE = 4
 
 This module builds the calls that the Android app uses to add a code and
 delete one code. It also encodes the app's delete-all call. A Sense BE479
-with firmware ``004.031.000`` rejected that delete-all call. The public
-session API clears codes by writing the access-code length again. Do not
-send any other attribute of this trait.
+with firmware ``004.031.000`` rejected that delete-all call with error
+``5``. The envelope was sent once. The meaning of error ``5`` is not
+documented. The public session API clears codes by writing the
+access-code length again. Do not send any other attribute of this trait.
 
 .. danger::
 
@@ -687,8 +688,9 @@ def delete_all_access_codes() -> bytes:
     This call does not ask for confirmation, and you cannot undo it.
 
     A Sense BE479 with firmware ``004.031.000`` rejected this call with
-    error ``5``. The public session API does not send it. Other models may
-    accept it. That is unverified.
+    error ``5``. The envelope was sent once. The meaning of error ``5`` is
+    not documented. The public session API does not send it. Other models
+    may accept it. That is unverified.
 
     :meta private:
 
