@@ -256,10 +256,12 @@ Bluetooth LE
    - We have not seen a lock ask for a new Cloud Access Token. We tested that
      path only to the point where a lock refused a token that it did not ask
      for.
-   - Adding a keypad access code and deleting one code were verified on a
-     Sense BE479. Setting the code length and deleting all codes use the
-     envelopes from the Android app. Those two calls are unverified on that
-     lock. Logs are not available over Bluetooth.
+   - Adding a keypad access code, deleting one code, and setting the
+     access-code length were verified on a Sense BE479. Setting the length
+     deletes every keypad code on that lock, even when the length does not
+     change. The public delete-all method writes the current length again.
+     The trait 4 delete-all envelope was rejected on that lock. Logs are
+     not available over Bluetooth.
    - A lock does not always accept a new connection immediately after an
      authorized session. If you connect again immediately, be ready to retry.
 

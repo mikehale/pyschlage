@@ -387,8 +387,16 @@ class Session:
     async def set_access_code_length(self, length: int) -> Any:
         """Sets the number of digits in the lock's access codes.
 
-        This write is **unverified** on a Sense BE479. The envelope matches
-        the Android app and schlage-uweave.
+        .. danger::
+
+           On a Sense BE479, this write **deletes every keypad access code**.
+           That happens even when the new length is the same as the current
+           length. Add the codes again after you change the length.
+
+        This write was verified on a Sense BE479 with firmware
+        ``004.031.000``. The lock replied with command state ``0``
+        (``COMMAND_DONE``), and a later read returned the length that was
+        set. The erase of all codes was reproduced twice.
 
         :param length: The number of digits, from 4 to 8.
         :type length: int
@@ -443,8 +451,8 @@ class Session:
         ``{1: 8, 2: 2, 16: {0: 4, 1: 1, 2: {2: <pin>}}}``.
 
         The code must be 4 to 8 digits. This method does not require the
-        current lock length, because a length change does not remove codes
-        that already exist.
+        current lock length. On a Sense BE479, a length write deletes every
+        code, so a leftover code of another length is not expected there.
 
         :param code: The access code's digits, including leading zeros.
         :type code: str
@@ -462,17 +470,23 @@ class Session:
 
         .. danger::
 
-           This call does not ask the lock for confirmation, and you cannot
-           undo it. Pass ``confirm=True`` to send it.
+           You cannot undo this. Pass ``confirm=True`` to run it.
 
-        This call is **unverified** as an intentional API on a Sense BE479.
-        The envelope matches the Android app. Earlier tests of this trait
-        deleted all codes on one lock.
+        On a Sense BE479 with firmware ``004.031.000``, this method reads
+        the current access-code length and writes that same length again.
+        That length write deletes every keypad code on that lock.
+
+        The Android app's trait 4 delete-all envelope
+        ``{1: 8, 2: 5, 16: {0: 4, 1: 2}}`` is not used here. That lock
+        rejected it with error ``5`` (unsupported). The public API does not
+        send that envelope.
 
         :param confirm: Must be True. This is a guard against an accidental
             call.
         :type confirm: bool
         :raise ValueError: When ``confirm`` is not True.
+        :raise pyschlage.exceptions.InvalidCodeError: When the lock has no
+            valid access-code length to write back.
         :raise pyschlage.exceptions.BleSessionError: When the session is not
             open, or fails.
         :raise pyschlage.exceptions.UWeaveError: When the lock reports a
@@ -483,4 +497,6 @@ class Session:
                 "delete_all_access_codes requires confirm=True; "
                 "this deletes every keypad code on the lock"
             )
-        return await self.call(uweave.delete_all_access_codes())
+        length = await self.get_access_code_length()
+        # Writing the current length again is how a BE479 clears its codes.
+        return await self.set_access_code_length(length)

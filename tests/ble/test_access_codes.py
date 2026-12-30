@@ -120,11 +120,25 @@ class TestSessionAccessCodes:
             await sess.delete_all_access_codes()
         assert len(lock.plaintexts) == 1
 
-    async def test_delete_all_sends_when_confirmed(self) -> None:
+    async def test_delete_all_rewrites_the_current_length(self) -> None:
         lock = FakeLock()
         sess = await opened(lock)
+        lock.replies_with(4)
         await sess.delete_all_access_codes(confirm=True)
-        assert cbor2.loads(lock.plaintexts[1]) == {1: 8, 2: 5, 16: {0: 4, 1: 2}}
+        assert cbor2.loads(lock.plaintexts[1]) == {1: 8, 2: 2, 16: {0: 5, 1: 15}}
+        assert cbor2.loads(lock.plaintexts[2]) == {
+            1: 8,
+            2: 2,
+            16: {0: 5, 1: 14, 2: {0: 4}},
+        }
+
+    async def test_delete_all_refuses_when_the_lock_has_no_length(self) -> None:
+        lock = FakeLock()
+        sess = await opened(lock)
+        lock.replies_with(0)
+        with pytest.raises(InvalidCodeError, match="Access code length"):
+            await sess.delete_all_access_codes(confirm=True)
+        assert len(lock.plaintexts) == 2
 
 
 class TestBackendAccessCodes:
@@ -148,13 +162,17 @@ class TestBackendAccessCodes:
         with mock.patch("pyschlage.ble.uweave.uuid4", return_value=CODE_ID):
             assert await ble.add_access_code("Guest", "1234") == str(CODE_ID)
         await ble.delete_access_code("1234")
+        lock.replies_with(4)
         await ble.delete_all_access_codes(confirm=True)
-        methods = [cbor2.loads(record)[2] for record in lock.plaintexts[1:]]
-        assert methods == [
+        records = [cbor2.loads(record) for record in lock.plaintexts[1:]]
+        assert [record[2] for record in records] == [
             uweave.METHOD_2,
             uweave.METHOD_2,
             uweave.METHOD_2,
             uweave.METHOD_3,
             uweave.METHOD_2,
-            uweave.METHOD_5,
+            uweave.METHOD_2,
+            uweave.METHOD_2,
         ]
+        assert records[-1][16] == {0: 5, 1: 14, 2: {0: 4}}
+        assert uweave.METHOD_5 not in [record[2] for record in records]

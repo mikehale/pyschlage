@@ -1648,16 +1648,28 @@ used to reconnect and read the bolt position.
 reply was `0` on every attempt against both Encode models. Logs are not
 implemented over Bluetooth.
 
-**Access codes over Bluetooth.** Adding a code and deleting one code were
-verified on a Sense BE479 with firmware `004.031.000`. The lock accepted
+**Access codes over Bluetooth.** Adding a code, deleting one code, and
+setting the access-code length were verified on a Sense BE479 with firmware
+`004.031.000`. The lock accepted
 `{1: 8, 2: 3, 16: {0: 4, 1: 0, 2: {0: <16-byte uuid>, 1: <name>, 2: <pin as int>, 5: 0}}}`
 and replied `{4: 0, 17: {...}}`, where `4: 0` is `COMMAND_DONE`. The same
-lock then accepted the delete-one envelope
-`{1: 8, 2: 2, 16: {0: 4, 1: 1, 2: {2: <pin as int>}}}`. Reading the
-access-code length (trait 5, attribute 15, method 2) was already used on
-Encode models. Setting that length and deleting all codes use the envelopes
-from the Android app. Those two calls are **unverified** on the Sense in
-this work.
+lock accepted the delete-one envelope
+`{1: 8, 2: 2, 16: {0: 4, 1: 1, 2: {2: <pin as int>}}}`. It also accepted
+the length write `{1: 8, 2: 2, 16: {0: 5, 1: 14, 2: {0: 4}}}` with
+`COMMAND_DONE`, and a later read returned `4`.
+
+**Setting the access-code length deletes every keypad code on that Sense.**
+This happened even when the length was written as the current value `4`.
+The result was reproduced twice. After the write, a code list that had
+entries before was empty: the read cursor was `0`, and a read of the first
+record returned error `2567`.
+
+The Android app's delete-all envelope `{1: 8, 2: 5, 16: {0: 4, 1: 2}}` was
+**rejected** on that Sense. The lock replied `{2: 5, 3: {4: 5}}`, error `5`
+(unsupported). That envelope may work on other models. That is unverified.
+`pyschlage.ble` clears codes on this path by reading the current length and
+writing the same length again. Reading the access-code length (trait 5,
+attribute 15, method 2) was already used on Encode models.
 
 **We read access codes over Bluetooth on one model. The rest of that trait
 is dangerous.** We read two real records from a BE499WB2, with all field ids
@@ -2269,7 +2281,7 @@ that it sends, and the operation of each attribute:
 | 0 | 3 | record map | **add a code** |
 | 4 | 3 | record map | **overwrite a code** |
 | 1 | 2 | `{2: <code>}` | **delete that code** |
-| 2 | 5 | — | **delete all codes** |
+| 2 | 5 | — | **delete all codes**. A Sense BE479 with firmware `004.031.000` rejected this with error `5` |
 
 Four of the six attributes write. Only attributes 5 and 6 are safe. 6 is safe
 only because the select of a record does nothing else.
@@ -2321,10 +2333,12 @@ the same way must accept both.
 
 The app never sends a `GET` to attribute 5 without these first steps.
 
-**Verification status of the write calls.** Adding a code and deleting one
-code are verified on a Sense BE479 (firmware `004.031.000`). Setting the
-access-code length and deleting all codes are from the Android app and from
-schlage-uweave. Those two calls are unverified on that Sense in this work.
+**Verification status of the write calls.** Adding a code, deleting one
+code, and setting the access-code length are verified on a Sense BE479
+(firmware `004.031.000`). Setting the length deletes every keypad code on
+that lock, even when the new length equals the current length. The trait 4
+delete-all envelope from the Android app was rejected on that lock with
+error `5`. Other models may accept that envelope. That is unverified.
 
 The PIN is a CBOR integer in key `2`. Leading zeros are not in that integer.
 The lock reconstructs the keypad digits from the access-code length. Thus, a
@@ -2342,6 +2356,11 @@ To set the access-code length, the app writes trait 5, attribute 14:
 This write uses method 2, not method 7, and it has no user id. schlage-uweave
 records the same format. A length of `0` on the read means that no length is
 set.
+
+On a Sense BE479 with firmware `004.031.000`, this write deletes every
+keypad access code. Writing the current length again has the same effect.
+schlage-uweave reported that a BE459 kept existing codes after a length
+change. That BE459 result does not describe the Sense that we tested.
 
 The record map has the same keys in both directions
 (`AccessCodeCborCommandFactory.getAccessCodeCborMap` writes it, and

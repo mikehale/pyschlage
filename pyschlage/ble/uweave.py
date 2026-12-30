@@ -157,9 +157,11 @@ TRAIT_LOCK_DATA = 1
 TRAIT_ACCESS_CODE = 4
 """Trait holding a lock's access codes and credentials.
 
-This module builds the calls that the Android app uses to add a code, delete
-one code, and delete all codes. Do not send any other attribute of this
-trait.
+This module builds the calls that the Android app uses to add a code and
+delete one code. It also encodes the app's delete-all call. A Sense BE479
+with firmware ``004.031.000`` rejected that delete-all call. The public
+session API clears codes by writing the access-code length again. Do not
+send any other attribute of this trait.
 
 .. danger::
 
@@ -590,6 +592,9 @@ def set_access_code_length(length: int) -> bytes:
     not use :data:`METHOD_SET`. schlage-uweave records this format from the
     app.
 
+    On a Sense BE479, this write deletes every keypad access code, even when
+    the length does not change.
+
     :param length: The number of digits, from 4 to 8.
     :type length: int
     :rtype: bytes
@@ -674,9 +679,15 @@ def delete_access_code(code: str) -> bytes:
 
 
 def delete_all_access_codes() -> bytes:
-    """Encodes the call that deletes every access code on the lock.
+    """Encodes the Android app's trait 4 call that deletes every access code.
 
     This call does not ask for confirmation, and you cannot undo it.
+
+    A Sense BE479 with firmware ``004.031.000`` rejected this call with
+    error ``5``. The public session API does not send it. Other models may
+    accept it. That is unverified.
+
+    :meta private:
 
     :rtype: bytes
     """

@@ -359,7 +359,8 @@ class BleBackend:
     async def set_access_code_length(self, length: int) -> None:
         """Sets the number of digits in the lock's access codes.
 
-        This write is unverified on a Sense BE479. See
+        On a Sense BE479 this write deletes every keypad access code, even
+        when the length does not change. See
         :meth:`pyschlage.ble.session.Session.set_access_code_length`.
 
         :param length: The number of digits, from 4 to 8.
@@ -408,12 +409,14 @@ class BleBackend:
     async def delete_all_access_codes(self, *, confirm: bool = False) -> None:
         """Deletes every keypad access code on the lock.
 
-        This call is unverified as an intentional API. See
-        :meth:`pyschlage.ble.session.Session.delete_all_access_codes`.
+        On a Sense BE479 this reads the current length and writes it again.
+        See :meth:`pyschlage.ble.session.Session.delete_all_access_codes`.
 
         :param confirm: Must be True.
         :type confirm: bool
         :raise ValueError: When ``confirm`` is not True.
+        :raise pyschlage.exceptions.InvalidCodeError: When the lock has no
+            valid access-code length to write back.
         :raise pyschlage.exceptions.BleSessionError: When the session is not open.
         :raise pyschlage.exceptions.UWeaveError: When the lock reports a failure.
         """
