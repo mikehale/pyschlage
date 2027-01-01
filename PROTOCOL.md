@@ -2344,17 +2344,6 @@ the same way must accept both.
 
 The app never sends a `GET` to attribute 5 without these first steps.
 
-**Verification status of the write calls.** On a Sense BE479 (firmware
-`004.031.000`), this branch's library code verified length read, add,
-delete one, set length for `4` and `6`, leading-zero add and delete, and
-delete-all by rewriting the current length. Setting the length wiped every
-stored code. The trait 4 delete-all envelope from the Android app was
-rejected on that lock with error `5`. The envelope was sent once. The
-meaning of error `5` is not documented. Other models may accept that
-envelope. That is unverified. Lengths `5`, `7` and `8`, a reported length
-of `0`, this branch's length-mismatch refusal on a real lock, and keypad
-entry of a leading-zero code remain untested.
-
 The PIN is a CBOR integer in key `2`. Leading zeros are not in that integer.
 A client must take the code as a string, including leading zeros, and send
 `int(code)`. A code of `0123` is sent as `123`. On the tested BE479, a

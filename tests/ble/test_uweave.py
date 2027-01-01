@@ -328,10 +328,6 @@ class TestAccessCodes:
             16: {0: 4, 1: 1, 2: {2: 123}},
         }
 
-    def test_delete_all_matches_the_app(self) -> None:
-        record = uweave.delete_all_access_codes()
-        assert cbor2.loads(record) == {1: 8, 2: 5, 16: {0: 4, 1: 2}}
-
     def test_code_must_match_the_lock_length(self) -> None:
         uweave.check_code_matches_length("1234", 4)
         with pytest.raises(InvalidCodeError, match="4 digits"):

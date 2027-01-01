@@ -368,10 +368,7 @@ class Session:
     async def get_access_code_length(self) -> int:
         """Reads the number of digits in the lock's access codes.
 
-        A value of ``0`` means that the lock has no length set. The app does
-        not read access codes in that case. This read was verified on a
-        Sense BE479 with firmware ``004.031.000``: the lock returned ``4``.
-        A reported length of ``0`` was not tested on hardware.
+        A value of ``0`` means that the lock has no length set.
 
         :rtype: int
         :raise pyschlage.exceptions.BleSessionError: When the session is not
@@ -395,12 +392,6 @@ class Session:
            That happens even when the new length is the same as the current
            length. Add the codes again after you change the length.
 
-        This write was verified on a Sense BE479 with firmware
-        ``004.031.000`` for lengths ``4`` and ``6``. Each write returned
-        ``COMMAND_DONE``, a later read returned the length that was set,
-        and every stored code was wiped. Lengths ``5``, ``7`` and ``8``
-        were not tested on hardware.
-
         :param length: The number of digits, from 4 to 8.
         :type length: int
         :raise pyschlage.exceptions.InvalidCodeError: When the length is not
@@ -419,12 +410,6 @@ class Session:
         stores the PIN as an integer, and reconstructs leading zeros from its
         access-code length. This method reads that length first and refuses
         the add if the lengths do not match.
-
-        Adding a code was verified on a Sense BE479 with firmware
-        ``004.031.000``. This branch's method returned a UUID, and the code
-        appeared in the lock's stored list. A leading-zero code was stored.
-        Keypad entry of a leading-zero code was not tested. This branch's
-        length-mismatch refusal was not tested against a real lock.
 
         This method does not support Sense Pro packed-hex PINs.
 
@@ -451,11 +436,6 @@ class Session:
         """Deletes the keypad access code that has this value.
 
         The lock identifies the code by its integer value, not by its UUID.
-        Deleting one code was verified on a Sense BE479 with firmware
-        ``004.031.000``. This branch's method removed a stored code,
-        including a code with a leading zero. Keypad entry of a
-        leading-zero code was not tested.
-
         The code must be 4 to 8 digits. This method does not require the
         current lock length. On a Sense BE479, a length write deletes every
         code, so a leftover code of another length is not expected there.
@@ -478,16 +458,8 @@ class Session:
 
            You cannot undo this. Pass ``confirm=True`` to run it.
 
-        On a Sense BE479 with firmware ``004.031.000``, this method reads
-        the current access-code length and writes that same length again.
-        That path was verified with this branch's method: it read ``4``
-        and wrote ``4``, and the stored list was empty afterwards.
-
-        The Android app's trait 4 delete-all envelope
-        ``{1: 8, 2: 5, 16: {0: 4, 1: 2}}`` is not used here. That lock
-        rejected it with error ``5``. The envelope was sent once. The
-        meaning of error ``5`` is not documented. The public API does not
-        send that envelope.
+        This reads the current access-code length and writes it again. On a
+        Sense BE479, writing the length deletes every code.
 
         :param confirm: Must be True. This is a guard against an accidental
             call.

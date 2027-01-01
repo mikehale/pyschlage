@@ -260,14 +260,25 @@ Bluetooth LE
      (firmware ``004.031.000``). Length read, add, delete one, set length
      for 4 and 6, leading-zero add and delete, and delete-all by rewriting
      the current length all returned success. Setting the length wiped
-     every stored code. Untested on hardware: length 0, this branch's
-     length-mismatch refusal, keypad entry of a leading-zero code, lengths
-     5, 7 and 8, and any other model. The trait 4 delete-all envelope was
-     rejected on that lock with error 5. The envelope was sent once. The
-     meaning of error 5 is not documented. Logs are not available over
-     Bluetooth.
+     every stored code. Logs are not available over Bluetooth.
    - A lock does not always accept a new connection immediately after an
      authorized session. If you connect again immediately, be ready to retry.
+
+To be validated on real hardware
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The access-code API has only been tested on a Sense BE479 with firmware
+``004.031.000``. These cases still need testing:
+
+- Lengths 5, 7 and 8, and a lock that reports length 0.
+- The refusal of an access code whose length does not match the lock.
+- Entering a code with a leading zero on the keypad.
+- Any lock model other than this BE479.
+
+The tested lock rejected the app's separate trait 4 delete-all command with
+error 5. It was sent once; the meaning of that error is unknown. The public
+``delete_all_access_codes(confirm=True)`` method uses a length rewrite,
+which erased the codes on this BE479.
 
 Over Bluetooth LE, the locks use Google's uWeave protocol. uWeave sends
 CBOR-encoded RPC records through two GATT characteristics. An AES-EAX session

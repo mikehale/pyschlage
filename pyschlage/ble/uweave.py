@@ -158,11 +158,11 @@ TRAIT_ACCESS_CODE = 4
 """Trait holding a lock's access codes and credentials.
 
 This module builds the calls that the Android app uses to add a code and
-delete one code. It also encodes the app's delete-all call. A Sense BE479
-with firmware ``004.031.000`` rejected that delete-all call with error
-``5``. The envelope was sent once. The meaning of error ``5`` is not
-documented. The public session API clears codes by writing the
-access-code length again. Do not send any other attribute of this trait.
+delete one code. The app's delete-all call is documented below, but is not
+exposed here. A Sense BE479 with firmware ``004.031.000`` rejected it with
+error ``5``. The envelope was sent once. The meaning of error ``5`` is not
+documented. The public session API clears codes by writing the access-code
+length again. Do not send any other attribute of this trait.
 
 .. danger::
 
@@ -291,10 +291,6 @@ _WRITE_USER_ID = 1
 # operation.
 ACCESS_CODE_ADD = 0
 ACCESS_CODE_DELETE = 1
-ACCESS_CODE_DELETE_ALL = 2
-ACCESS_CODE_OVERWRITE = 4
-ACCESS_CODE_READ = 5
-ACCESS_CODE_SELECT = 6
 
 # Keys of an access-code record. The lock stores the PIN as an integer.
 ACCESS_CODE_UUID = 0
@@ -679,27 +675,6 @@ def delete_access_code(code: str) -> bytes:
             _PARAM_ATTRIBUTE: ACCESS_CODE_DELETE,
             _PARAM_WRITE: {ACCESS_CODE_VALUE: access_code_int(code)},
         },
-    )
-
-
-def delete_all_access_codes() -> bytes:
-    """Encodes the Android app's trait 4 call that deletes every access code.
-
-    This call does not ask for confirmation, and you cannot undo it.
-
-    A Sense BE479 with firmware ``004.031.000`` rejected this call with
-    error ``5``. The envelope was sent once. The meaning of error ``5`` is
-    not documented. The public session API does not send it. Other models
-    may accept it. That is unverified.
-
-    :meta private:
-
-    :rtype: bytes
-    """
-    return encode_request(
-        API_TRAIT,
-        METHOD_5,
-        {_PARAM_TRAIT: TRAIT_ACCESS_CODE, _PARAM_ATTRIBUTE: ACCESS_CODE_DELETE_ALL},
     )
 
 
