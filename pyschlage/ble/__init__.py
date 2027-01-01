@@ -16,8 +16,11 @@ write that was then set back.
 
 We tested local pairing, ownership and reconnection on a Sense BE479
 through an ESPHome Bluetooth proxy. Neither Encode model asked for a new
-CAT during testing. This package does not support access codes or logs
-over Bluetooth.
+CAT during testing. This branch's access-code methods were run on a
+Sense BE479: length read, add, delete one, set length for 4 and 6,
+leading-zero add and delete, and delete-all by rewriting the length.
+Setting the length deletes every keypad code on that lock. Logs are not
+supported over Bluetooth.
 
 ``scripts/ble_probe.py`` in the repository runs the protocol on a real lock one
 stage at a time. It does not change the lock unless you tell it to.

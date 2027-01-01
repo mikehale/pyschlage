@@ -26,7 +26,7 @@ import secrets
 import struct
 from typing import Any, Protocol
 
-from ..exceptions import BleSessionError
+from ..exceptions import BleSessionError, UWeaveError
 from . import crypto, framing, uweave
 
 CatMinter = Callable[[str], Awaitable[str | bytes]]
@@ -364,3 +364,119 @@ class Session:
             failure.
         """
         return await self.call(uweave.read_trait(trait, attribute, method_id))
+
+    async def get_access_code_length(self) -> int:
+        """Reads the number of digits in the lock's access codes.
+
+        A value of ``0`` means that the lock has no length set.
+
+        :rtype: int
+        :raise pyschlage.exceptions.BleSessionError: When the session is not
+            open, or fails.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a
+            failure, or when its reply is not an integer.
+        """
+        value = await self.call(uweave.read_access_code_length())
+        if type(value) is not int:
+            raise UWeaveError(
+                f"lock reported access-code length {value!r}, expected an integer"
+            )
+        return value
+
+    async def set_access_code_length(self, length: int) -> Any:
+        """Sets the number of digits in the lock's access codes.
+
+        .. danger::
+
+           On a Sense BE479, this write **deletes every keypad access code**.
+           That happens even when the new length is the same as the current
+           length. Add the codes again after you change the length.
+
+        :param length: The number of digits, from 4 to 8.
+        :type length: int
+        :raise pyschlage.exceptions.InvalidCodeError: When the length is not
+            4 to 8.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not
+            open, or fails.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a
+            failure.
+        """
+        return await self.call(uweave.set_access_code_length(length))
+
+    async def add_access_code(self, name: str, code: str) -> str:
+        """Adds a keypad access code to the lock.
+
+        The code must be a string of digits. Include leading zeros. The lock
+        stores the PIN as an integer, and reconstructs leading zeros from its
+        access-code length. This method reads that length first and refuses
+        the add if the lengths do not match.
+
+        This method does not support Sense Pro packed-hex PINs.
+
+        :param name: The name of the code.
+        :type name: str
+        :param code: The access code's digits, including leading zeros.
+        :type code: str
+        :return: The UUID of the new code.
+        :rtype: str
+        :raise pyschlage.exceptions.InvalidCodeError: When the name or the
+            code is not valid, or when the code length does not match the
+            lock.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not
+            open, or fails.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a
+            failure.
+        """
+        record, access_code_id = uweave.add_access_code(name, code)
+        uweave.check_code_matches_length(code, await self.get_access_code_length())
+        await self.call(record)
+        return access_code_id
+
+    async def delete_access_code(self, code: str) -> Any:
+        """Deletes the keypad access code that has this value.
+
+        The lock identifies the code by its integer value, not by its UUID.
+        The code must be 4 to 8 digits. This method does not require the
+        current lock length. On a Sense BE479, a length write deletes every
+        code, so a leftover code of another length is not expected there.
+
+        :param code: The access code's digits, including leading zeros.
+        :type code: str
+        :raise pyschlage.exceptions.InvalidCodeError: When the code is not
+            4 to 8 ASCII digits.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not
+            open, or fails.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a
+            failure.
+        """
+        return await self.call(uweave.delete_access_code(code))
+
+    async def delete_all_access_codes(self, *, confirm: bool = False) -> Any:
+        """Deletes every keypad access code on the lock.
+
+        .. danger::
+
+           You cannot undo this. Pass ``confirm=True`` to run it.
+
+        This reads the current access-code length and writes it again. On a
+        Sense BE479, writing the length deletes every code.
+
+        :param confirm: Must be True. This is a guard against an accidental
+            call.
+        :type confirm: bool
+        :raise ValueError: When ``confirm`` is not True.
+        :raise pyschlage.exceptions.InvalidCodeError: When the lock has no
+            valid access-code length to write back.
+        :raise pyschlage.exceptions.BleSessionError: When the session is not
+            open, or fails.
+        :raise pyschlage.exceptions.UWeaveError: When the lock reports a
+            failure.
+        """
+        if confirm is not True:
+            raise ValueError(
+                "delete_all_access_codes requires confirm=True; "
+                "this deletes every keypad code on the lock"
+            )
+        length = await self.get_access_code_length()
+        # Writing the current length again is how a BE479 clears its codes.
+        return await self.set_access_code_length(length)

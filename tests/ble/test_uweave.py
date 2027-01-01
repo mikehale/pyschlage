@@ -9,7 +9,7 @@ import pytest
 
 from pyschlage.ble import uweave
 from pyschlage.device import LockState
-from pyschlage.exceptions import UWeaveError
+from pyschlage.exceptions import InvalidCodeError, UWeaveError
 
 USER_ID = "8b1a9953-c461-1296-a827-abf8c47804d7"
 
@@ -224,6 +224,7 @@ class TestTraits:
             uweave.ALARM_SELECTION,
             uweave.ALARM_SENSITIVITY,
             uweave.LOCK_AND_LEAVE_ENABLED,
+            uweave.ACCESS_CODE_LENGTH,
             uweave.TIMEZONE,
         ):
             assert read is not None and write is not None
@@ -254,3 +255,90 @@ class TestSetLocked:
         # the two values that the library sends.
         assert int(LockState.UNLOCKED) == 0
         assert int(LockState.LOCKED) == 1
+
+
+CODE_ID = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+
+
+class TestAccessCodes:
+    def test_read_length_uses_method_2(self) -> None:
+        record = uweave.read_access_code_length()
+        assert cbor2.loads(record) == {1: 8, 2: 2, 16: {0: 5, 1: 15}}
+
+    def test_set_length_matches_the_app(self) -> None:
+        record = uweave.set_access_code_length(4)
+        assert cbor2.loads(record) == {1: 8, 2: 2, 16: {0: 5, 1: 14, 2: {0: 4}}}
+
+    @pytest.mark.parametrize("length", [3, 9, True, "4"])
+    def test_set_length_rejects_a_bad_value(self, length: object) -> None:
+        with pytest.raises(InvalidCodeError, match="Access code length"):
+            uweave.set_access_code_length(length)  # type: ignore[arg-type]
+
+    def test_add_matches_the_verified_envelope(self) -> None:
+        record, access_code_id = uweave.add_access_code(
+            "Guest", "1234", access_code_id=CODE_ID
+        )
+        assert access_code_id == str(CODE_ID)
+        assert cbor2.loads(record) == {
+            1: 8,
+            2: 3,
+            16: {
+                0: 4,
+                1: 0,
+                2: {0: CODE_ID.bytes, 1: "Guest", 2: 1234, 5: 0},
+            },
+        }
+
+    def test_add_sends_a_leading_zero_code_as_an_integer(self) -> None:
+        record, _access_code_id = uweave.add_access_code(
+            "Guest", "0123", access_code_id=CODE_ID
+        )
+        assert cbor2.loads(record)[16][2][2] == 123
+
+    def test_add_makes_a_uuid_when_none_is_given(self) -> None:
+        _record, access_code_id = uweave.add_access_code("Guest", "1234")
+        UUID(access_code_id)
+
+    def test_add_accepts_uuid_bytes(self) -> None:
+        record, access_code_id = uweave.add_access_code(
+            "Guest", "1234", access_code_id=CODE_ID.bytes
+        )
+        assert access_code_id == str(CODE_ID)
+        assert cbor2.loads(record)[16][2][0] == CODE_ID.bytes
+
+    @pytest.mark.parametrize("name", ["", "   ", 1])
+    def test_add_rejects_a_bad_name(self, name: object) -> None:
+        with pytest.raises(InvalidCodeError, match="name"):
+            uweave.add_access_code(name, "1234")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("code", ["12", "123456789", "12ab", "１２３４", 1234])
+    def test_add_rejects_a_bad_code(self, code: object) -> None:
+        with pytest.raises(InvalidCodeError):
+            uweave.add_access_code("Guest", code)  # type: ignore[arg-type]
+
+    def test_add_rejects_a_bad_id(self) -> None:
+        with pytest.raises(ValueError, match="UUID"):
+            uweave.add_access_code("Guest", "1234", access_code_id=b"short")
+
+    def test_delete_one_matches_the_app(self) -> None:
+        record = uweave.delete_access_code("0123")
+        assert cbor2.loads(record) == {
+            1: 8,
+            2: 2,
+            16: {0: 4, 1: 1, 2: {2: 123}},
+        }
+
+    def test_code_must_match_the_lock_length(self) -> None:
+        uweave.check_code_matches_length("1234", 4)
+        with pytest.raises(InvalidCodeError, match="4 digits"):
+            uweave.check_code_matches_length("12345", 4)
+
+    def test_code_is_refused_when_the_lock_has_no_length(self) -> None:
+        with pytest.raises(InvalidCodeError, match="no access-code length"):
+            uweave.check_code_matches_length("1234", 0)
+
+    def test_unexpected_lock_length_is_an_error(self) -> None:
+        with pytest.raises(UWeaveError, match="expected an integer"):
+            uweave.check_code_matches_length("1234", "4")  # type: ignore[arg-type]
+        with pytest.raises(UWeaveError, match="unexpected access-code length 9"):
+            uweave.check_code_matches_length("1234", 9)

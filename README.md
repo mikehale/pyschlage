@@ -111,6 +111,7 @@ async with pyschlage.ble.connect(
     mint_cat=partial(schlage.mint_cat, lock),
 ) as ble:
     locked = await ble.set_locked(lock, True)
+    await ble.add_access_code("Guest", "1234")
 ```
 
 ### Reading activity logs

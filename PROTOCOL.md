@@ -1645,8 +1645,42 @@ was claimed and confirmed (APIs `24` and `25`). The saved tokens were then
 used to reconnect and read the bolt position.
 
 **Minting a fresh CAT** remains untested. The flag at byte 4 of the step 1
-reply was `0` on every attempt against both Encode models. Access codes and
-logs are not implemented over Bluetooth.
+reply was `0` on every attempt against both Encode models. Logs are not
+implemented over Bluetooth.
+
+**Access codes over Bluetooth.** The access-code methods on this branch
+were run on a Sense BE479 with firmware `004.031.000`. Each call below
+returned `COMMAND_DONE`.
+
+Verified on that lock, with this branch's library code:
+
+- `get_access_code_length()` returned `4`.
+- `add_access_code()` returned a UUID, and the code appeared in the lock's
+  stored list. A 4-digit code worked at length 4. A 6-digit code worked at
+  length 6.
+- `delete_access_code()` removed a stored code.
+- A code with a leading zero was stored by `add_access_code()` and removed
+  by `delete_access_code()`. Keypad entry of a leading-zero code was not
+  tested.
+- `set_access_code_length(6)` read back as `6` and wiped every stored code.
+  `set_access_code_length(4)` read back as `4` and wiped every stored code.
+- `delete_all_access_codes(confirm=True)` read length `4` and wrote length
+  `4`. The stored list was empty afterwards.
+
+Earlier envelope tests on the same lock also accepted the add and
+delete-one records, and rejected the app's trait 4 delete-all envelope
+`{1: 8, 2: 5, 16: {0: 4, 1: 2}}` with `{2: 5, 3: {4: 5}}` (error `5`).
+That envelope was sent once. The meaning of error `5` is not documented.
+That envelope may work on other models. That is unverified.
+
+**Setting the access-code length deletes every keypad code on that Sense.**
+This also happened in an earlier test that wrote length `4` when the length
+was already `4`. After that write, the read cursor was `0`, and a read of
+the first record returned error `2567`.
+
+Still untested on hardware: a lock that reports length `0`; this branch's
+length-mismatch refusal against a real lock; keypad entry of a leading-zero
+code; lengths `5`, `7` and `8`; any model other than this BE479.
 
 **We read access codes over Bluetooth on one model. The rest of that trait
 is dangerous.** We read two real records from a BE499WB2, with all field ids
@@ -2193,7 +2227,7 @@ minus 1:
 | 9 | 8 | alarm selection |
 | 11 | 10 | alarm sensitivity |
 | 13 | 12 | lock-and-leave enabled |
-| 15 | — | access code length |
+| 15 | 14 | access code length. The write uses method 2 and `{0: length}`, with no user id |
 | 21 | 20 | timezone (signed quarter-hours from UTC) |
 | 27 | 23 / 26 | operating mode (`23` usually, `26` to enable simultaneous mode, `27` on Sense Pro) |
 | — | 28 | max user codes query |
@@ -2258,7 +2292,7 @@ that it sends, and the operation of each attribute:
 | 0 | 3 | record map | **add a code** |
 | 4 | 3 | record map | **overwrite a code** |
 | 1 | 2 | `{2: <code>}` | **delete that code** |
-| 2 | 5 | — | **delete all codes** |
+| 2 | 5 | — | **delete all codes**. A Sense BE479 with firmware `004.031.000` rejected this with error `5`. The envelope was sent once. The meaning of error `5` is not documented |
 
 Four of the six attributes write. Only attributes 5 and 6 are safe. 6 is safe
 only because the select of a record does nothing else.
@@ -2309,6 +2343,29 @@ code length and for the "available" value. Code that reads all replies in
 the same way must accept both.
 
 The app never sends a `GET` to attribute 5 without these first steps.
+
+The PIN is a CBOR integer in key `2`. Leading zeros are not in that integer.
+A client must take the code as a string, including leading zeros, and send
+`int(code)`. A code of `0123` is sent as `123`. On the tested BE479, a
+leading-zero code was stored and later deleted through this branch's API.
+Keypad entry of that code was not tested. Sense Pro (Walton) packed-hex
+PINs are a different encoding and are not implemented here.
+
+To set the access-code length, the app writes trait 5, attribute 14:
+
+```
+{1: 8, 2: 2, 16: {0: 5, 1: 14, 2: {0: <length>}}}
+```
+
+This write uses method 2, not method 7, and it has no user id. schlage-uweave
+records the same format. A length of `0` on the read means that no length is
+set.
+
+On a Sense BE479 with firmware `004.031.000`, this write deletes every
+keypad access code. Lengths `4` and `6` were verified with this branch's
+library code. Lengths `5`, `7` and `8` were not tested. schlage-uweave
+reported that a BE459 kept existing codes after a length change. That BE459
+result does not describe the Sense that we tested.
 
 The record map has the same keys in both directions
 (`AccessCodeCborCommandFactory.getAccessCodeCborMap` writes it, and

@@ -214,7 +214,8 @@ Lock writes go through a :class:`LockBackend <pyschlage.aio.LockBackend>`.
 The backend connects to the lock to change it. The library can use the cloud
 service or a direct Bluetooth LE connection. Both backends take and return
 snapshots, so the result does not show which backend was used. A backend has
-only the operations that all backends can do. Access codes, logs, users,
+only the operations that all backends can do. Access codes over Bluetooth
+are on :class:`BleBackend <pyschlage.ble.BleBackend>`. Logs, users,
 notifications and maintenance commands are available only from the cloud, so
 they are on :class:`Schlage <pyschlage.aio.Schlage>`.
 
@@ -255,10 +256,29 @@ Bluetooth LE
    - We have not seen a lock ask for a new Cloud Access Token. We tested that
      path only to the point where a lock refused a token that it did not ask
      for.
-   - Access codes are intentionally not available over Bluetooth. Use the
-     cloud service for them.
+   - This branch's access-code methods were run on a Sense BE479
+     (firmware ``004.031.000``). Length read, add, delete one, set length
+     for 4 and 6, leading-zero add and delete, and delete-all by rewriting
+     the current length all returned success. Setting the length wiped
+     every stored code. Logs are not available over Bluetooth.
    - A lock does not always accept a new connection immediately after an
      authorized session. If you connect again immediately, be ready to retry.
+
+To be validated on real hardware
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The access-code API has only been tested on a Sense BE479 with firmware
+``004.031.000``. These cases still need testing:
+
+- Lengths 5, 7 and 8, and a lock that reports length 0.
+- The refusal of an access code whose length does not match the lock.
+- Entering a code with a leading zero on the keypad.
+- Any lock model other than this BE479.
+
+The tested lock rejected the app's separate trait 4 delete-all command with
+error 5. It was sent once; the meaning of that error is unknown. The public
+``delete_all_access_codes(confirm=True)`` method uses a length rewrite,
+which erased the codes on this BE479.
 
 Over Bluetooth LE, the locks use Google's uWeave protocol. uWeave sends
 CBOR-encoded RPC records through two GATT characteristics. An AES-EAX session

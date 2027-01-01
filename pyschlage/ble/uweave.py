@@ -11,12 +11,13 @@ from __future__ import annotations
 
 from enum import IntEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import cbor2
 
+from ..code import validate_code
 from ..device import LockState
-from ..exceptions import UWeaveError
+from ..exceptions import InvalidCodeError, UWeaveError
 
 API_ID = 1
 """Envelope key holding the id of the API being called."""
@@ -156,8 +157,12 @@ TRAIT_LOCK_DATA = 1
 TRAIT_ACCESS_CODE = 4
 """Trait holding a lock's access codes and credentials.
 
-This module builds no calls for this trait. Do not add one unless you have a
-good reason.
+This module builds the calls that the Android app uses to add a code and
+delete one code. The app's delete-all call is documented below, but is not
+exposed here. A Sense BE479 with firmware ``004.031.000`` rejected it with
+error ``5``. The envelope was sent once. The meaning of error ``5`` is not
+documented. The public session API clears codes by writing the access-code
+length again. Do not send any other attribute of this trait.
 
 .. danger::
 
@@ -169,7 +174,7 @@ good reason.
 
    ``METHOD_GET`` is not a read on this trait. Both added codes occurred
    after that method with attribute 0. These are the calls from the Android
-   app. Know them and do not send them:
+   app. Know them:
 
    .. code-block:: text
 
@@ -181,9 +186,10 @@ good reason.
    To delete one code, you send the value of the code, not its UUID. If the
    value is out of date, the call deletes the code that has that value now.
 
-In this library, only the cloud service manages access codes, on all
-transports. :class:`pyschlage.aio.LockBackend` has only the operations that all
-backends can do. Access codes are not one of them.
+:class:`pyschlage.aio.LockBackend` has only the operations that all backends
+can do. Access-code management over Bluetooth is on
+:class:`pyschlage.ble.session.Session` and
+:class:`pyschlage.ble.backend.BleBackend`, not on that protocol.
 """
 
 TRAIT_LOCK_CONFIG = 5
@@ -210,7 +216,7 @@ AUTO_LOCK_TIME = (5, 4)
 ALARM_SELECTION = (9, 8)
 ALARM_SENSITIVITY = (11, 10)
 LOCK_AND_LEAVE_ENABLED = (13, 12)
-ACCESS_CODE_LENGTH = (15, None)
+ACCESS_CODE_LENGTH = (15, 14)
 # A BE489WB sends -16 here. If the unit is quarter hours, that is -4 hours,
 # which agrees with the location of the lock. But we do not know the unit,
 # and the app does not use the value.
@@ -279,6 +285,21 @@ _PARAM_ATTRIBUTE = 1
 _PARAM_WRITE = 2
 _WRITE_VALUE = 0
 _WRITE_USER_ID = 1
+
+# Attributes of TRAIT_ACCESS_CODE. The method that the app sends with each
+# attribute is in the table in PROTOCOL.md. The attribute selects the
+# operation.
+ACCESS_CODE_ADD = 0
+ACCESS_CODE_DELETE = 1
+
+# Keys of an access-code record. The lock stores the PIN as an integer.
+ACCESS_CODE_UUID = 0
+ACCESS_CODE_NAME = 1
+ACCESS_CODE_VALUE = 2
+ACCESS_CODE_DISABLED = 5
+
+_MIN_ACCESS_CODE_LENGTH = 4
+_MAX_ACCESS_CODE_LENGTH = 8
 
 
 def user_id_bytes(user_id: str) -> bytes:
@@ -479,6 +500,193 @@ def write_trait(
             },
         },
     )
+
+
+def access_code_int(code: str) -> int:
+    """Returns an access code as the integer that the lock stores.
+
+    The protocol sends the PIN as a CBOR integer. Leading zeros are not in
+    that integer. The lock reconstructs them from its access-code length.
+    Thus, callers must pass the code as a string of digits, including any
+    leading zeros.
+
+    :param code: The access code's digits.
+    :type code: str
+    :rtype: int
+    :raise pyschlage.exceptions.InvalidCodeError: When the code is not 4 to 8
+        ASCII digits.
+    """
+    if not isinstance(code, str):
+        raise InvalidCodeError("Access code must contain only the digits 0-9")
+    validate_code(code)
+    return int(code)
+
+
+def check_access_code_length(length: int) -> None:
+    """Checks that ``length`` is a valid access-code length.
+
+    :param length: The number of digits.
+    :type length: int
+    :raise pyschlage.exceptions.InvalidCodeError: When the length is not 4 to 8.
+    """
+    if type(length) is not int or not (
+        _MIN_ACCESS_CODE_LENGTH <= length <= _MAX_ACCESS_CODE_LENGTH
+    ):
+        raise InvalidCodeError(
+            f"Access code length must be {_MIN_ACCESS_CODE_LENGTH} to "
+            f"{_MAX_ACCESS_CODE_LENGTH} digits, but is {length!r}"
+        )
+
+
+def check_code_matches_length(code: str, length: int) -> None:
+    """Checks that ``code`` has the length that the lock uses.
+
+    A length of ``0`` means that the lock has no length set. The app stops
+    an access-code read in that case.
+
+    :param code: The access code's digits.
+    :type code: str
+    :param length: The length that the lock reported.
+    :type length: int
+    :raise pyschlage.exceptions.InvalidCodeError: When the code is not valid,
+        the lock has no length set, or the lengths do not match.
+    :raise pyschlage.exceptions.UWeaveError: When the lock reported a length
+        that is not 0 and not 4 to 8.
+    """
+    access_code_int(code)
+    if type(length) is not int:
+        raise UWeaveError(
+            f"lock reported access-code length {length!r}, expected an integer"
+        )
+    if length == 0:
+        raise InvalidCodeError(
+            "the lock has no access-code length set; call set_access_code_length first"
+        )
+    if not _MIN_ACCESS_CODE_LENGTH <= length <= _MAX_ACCESS_CODE_LENGTH:
+        raise UWeaveError(f"lock reported unexpected access-code length {length}")
+    if len(code) != length:
+        raise InvalidCodeError(
+            f"Access code must be {length} digits long, but has {len(code)} digits"
+        )
+
+
+def read_access_code_length() -> bytes:
+    """Encodes the call that reads the lock's access-code length.
+
+    The app reads this value with :data:`METHOD_2`, not :data:`METHOD_GET`.
+
+    :rtype: bytes
+    """
+    read, _write = ACCESS_CODE_LENGTH
+    assert read is not None
+    return read_trait(TRAIT_LOCK_CONFIG, read, METHOD_2)
+
+
+def set_access_code_length(length: int) -> bytes:
+    """Encodes the call that sets the lock's access-code length.
+
+    This write uses :data:`METHOD_2` and a value map with no user id. It does
+    not use :data:`METHOD_SET`. schlage-uweave records this format from the
+    app.
+
+    On a Sense BE479, this write deletes every keypad access code, even when
+    the length does not change.
+
+    :param length: The number of digits, from 4 to 8.
+    :type length: int
+    :rtype: bytes
+    :raise pyschlage.exceptions.InvalidCodeError: When the length is not 4 to 8.
+    """
+    check_access_code_length(length)
+    _read, write = ACCESS_CODE_LENGTH
+    assert write is not None
+    return encode_request(
+        API_TRAIT,
+        METHOD_2,
+        {
+            _PARAM_TRAIT: TRAIT_LOCK_CONFIG,
+            _PARAM_ATTRIBUTE: write,
+            _PARAM_WRITE: {_WRITE_VALUE: length},
+        },
+    )
+
+
+def add_access_code(
+    name: str, code: str, *, access_code_id: UUID | bytes | None = None
+) -> tuple[bytes, str]:
+    """Encodes the call that adds an access code.
+
+    The record matches the call that a Sense BE479 accepted:
+    ``{1: 8, 2: 3, 16: {0: 4, 1: 0, 2: {0: <uuid>, 1: <name>, 2: <pin>, 5: 0}}}``.
+    This branch's add method stored both a code with no leading zero and a
+    code with a leading zero on that lock. Keypad entry of a leading-zero
+    code was not tested.
+
+    :param name: The name of the code.
+    :type name: str
+    :param code: The access code's digits, including leading zeros.
+    :type code: str
+    :param access_code_id: The UUID of the new code. A new UUID is made when
+        this is None.
+    :type access_code_id: uuid.UUID or bytes or None
+    :return: The encoded record, and the UUID of the code as a string.
+    :rtype: tuple[bytes, str]
+    :raise pyschlage.exceptions.InvalidCodeError: When the name is empty or
+        the code is not 4 to 8 ASCII digits.
+    :raise ValueError: When ``access_code_id`` is not a 16-byte UUID.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise InvalidCodeError("Access code name must be a non-empty string")
+    pin = access_code_int(code)
+    uuid_bytes = _access_code_id_bytes(access_code_id)
+    record = encode_request(
+        API_TRAIT,
+        METHOD_3,
+        {
+            _PARAM_TRAIT: TRAIT_ACCESS_CODE,
+            _PARAM_ATTRIBUTE: ACCESS_CODE_ADD,
+            _PARAM_WRITE: {
+                ACCESS_CODE_UUID: uuid_bytes,
+                ACCESS_CODE_NAME: name,
+                ACCESS_CODE_VALUE: pin,
+                ACCESS_CODE_DISABLED: 0,
+            },
+        },
+    )
+    return record, str(UUID(bytes=uuid_bytes))
+
+
+def delete_access_code(code: str) -> bytes:
+    """Encodes the call that deletes the access code with this value.
+
+    The lock identifies the code by its integer value, not by its UUID.
+
+    :param code: The access code's digits, including leading zeros.
+    :type code: str
+    :rtype: bytes
+    :raise pyschlage.exceptions.InvalidCodeError: When the code is not 4 to 8
+        ASCII digits.
+    """
+    return encode_request(
+        API_TRAIT,
+        METHOD_2,
+        {
+            _PARAM_TRAIT: TRAIT_ACCESS_CODE,
+            _PARAM_ATTRIBUTE: ACCESS_CODE_DELETE,
+            _PARAM_WRITE: {ACCESS_CODE_VALUE: access_code_int(code)},
+        },
+    )
+
+
+def _access_code_id_bytes(access_code_id: UUID | bytes | None) -> bytes:
+    """Returns a 16-byte access-code UUID."""
+    if access_code_id is None:
+        return uuid4().bytes
+    if isinstance(access_code_id, UUID):
+        return access_code_id.bytes
+    if isinstance(access_code_id, bytes) and len(access_code_id) == 16:
+        return access_code_id
+    raise ValueError("access_code_id must be a UUID or 16 bytes")
 
 
 def set_locked(locked: bool, user_id: str) -> bytes:

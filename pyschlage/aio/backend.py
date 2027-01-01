@@ -45,8 +45,9 @@ class LockBackend(Protocol):
     does not show which backend was used.
 
     This protocol has only the operations that all backends can do. Access
-    codes, logs, users and notifications are available only from the cloud,
-    so they are on :class:`pyschlage.aio.Schlage`.
+    codes over a Bluetooth connection are on the Bluetooth backend. Logs,
+    users and notifications are available only from the cloud, so they are
+    on :class:`pyschlage.aio.Schlage`.
     """
 
     async def set_locked(self, lock: Lock, locked: bool) -> Lock:
